@@ -201,6 +201,28 @@ export function CourseQuizBuilder({ courseId, educatorId }: CourseQuizBuilderPro
     );
   }
 
+  function handleRemoveQuestion(quizId: string, questionId: string) {
+    setQuizzes((prev) =>
+      prev.map((quiz) => {
+        if (quiz.quizId !== quizId) return quiz;
+        const nextQuestions = quiz.questions.filter(
+          (question) => question.questionId !== questionId,
+        );
+        return { ...quiz, questions: nextQuestions };
+      }),
+    );
+  }
+
+  function handleRemoveQuiz(quizId: string) {
+    setQuizzes((prev) => {
+      const remaining = prev.filter((quiz) => quiz.quizId !== quizId);
+      if (activeQuizId === quizId) {
+        setActiveQuizId(remaining[0]?.quizId ?? null);
+      }
+      return remaining;
+    });
+  }
+
   async function handleSave() {
     if (!currentUser?._id) {
       toast.error("Sign in as a teacher to save quizzes.");
@@ -263,18 +285,26 @@ export function CourseQuizBuilder({ courseId, educatorId }: CourseQuizBuilderPro
         <div className="mt-6 grid gap-6 lg:grid-cols-[220px_1fr]">
           <div className="space-y-2">
             {quizzes.map((quiz) => (
-              <button
-                key={quiz.quizId}
-                type="button"
-                onClick={() => setActiveQuizId(quiz.quizId)}
-                className={`w-full rounded-2xl border px-4 py-3 text-left text-sm ${
-                  activeQuizId === quiz.quizId
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-200 bg-white text-slate-600"
-                }`}
-              >
-                {quiz.title || "Untitled quiz"}
-              </button>
+              <div key={quiz.quizId} className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveQuizId(quiz.quizId)}
+                  className={`w-full rounded-2xl border px-4 py-3 text-left text-sm ${
+                    activeQuizId === quiz.quizId
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-200 bg-white text-slate-600"
+                  }`}
+                >
+                  {quiz.title || "Untitled quiz"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveQuiz(quiz.quizId)}
+                  className="rounded-2xl border border-rose-200 px-3 py-3 text-xs font-semibold text-rose-600"
+                >
+                  Remove
+                </button>
+              </div>
             ))}
           </div>
 
@@ -306,21 +336,30 @@ export function CourseQuizBuilder({ courseId, educatorId }: CourseQuizBuilderPro
               <div className="mt-5 space-y-5">
                 {activeQuiz.questions.map((question, index) => (
                   <div key={question.questionId} className="rounded-2xl border border-slate-200 p-4">
-                    <label className="text-sm font-medium text-slate-700">
-                      Question {index + 1}
-                      <input
-                        value={question.question}
-                        onChange={(event) =>
-                          handleQuestionChange(
-                            activeQuiz.quizId,
-                            question.questionId,
-                            "question",
-                            event.target.value,
-                          )
-                        }
-                        className="mt-2 w-full rounded-2xl border border-slate-200 px-3 py-2 text-sm text-slate-700"
-                      />
-                    </label>
+                    <div className="flex items-center justify-between gap-3">
+                      <label className="text-sm font-medium text-slate-700">
+                        Question {index + 1}
+                        <input
+                          value={question.question}
+                          onChange={(event) =>
+                            handleQuestionChange(
+                              activeQuiz.quizId,
+                              question.questionId,
+                              "question",
+                              event.target.value,
+                            )
+                          }
+                          className="mt-2 w-full rounded-2xl border border-slate-200 px-3 py-2 text-sm text-slate-700"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveQuestion(activeQuiz.quizId, question.questionId)}
+                        className="rounded-2xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-600"
+                      >
+                        Remove
+                      </button>
+                    </div>
 
                     <div className="mt-4 grid gap-3 sm:grid-cols-2">
                       {question.options.map((option, optionIndex) => (

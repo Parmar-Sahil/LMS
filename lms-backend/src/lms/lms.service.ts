@@ -13,6 +13,10 @@ import {
   getTestimonials,
 } from './lms.data';
 import { Enrollment, EnrollmentDocument } from './enrollment.schema';
+import * as bcrypt from 'bcryptjs';
+import sanitizeHtml from 'sanitize-html';
+
+const PASSWORD_SALT_ROUNDS = 10;
 
 @Injectable()
 export class LmsService {
@@ -58,23 +62,26 @@ export class LmsService {
         ...new Set(allCourses.map((course) => course.category).filter(Boolean)),
       ],
       resultsCount: courses.length,
-      courses,
+      courses: courses.map((course) => this.sanitizeCourse(course)),
     };
   }
 
   async getCourseById(id: string) {
     const course = await this.courseModel.findById(id).lean();
     if (course) {
-      return course;
+      return this.sanitizeCourse(course);
     }
 
-    return getSeedCourses().find((item) => item._id === id) ?? null;
+    const seedCourse = getSeedCourses().find((item) => item._id === id) ?? null;
+    return seedCourse ? this.sanitizeCourse(seedCourse) : null;
   }
 
   async getHomePageData() {
     const courses = await this.courseModel.find().limit(4).lean();
     if (courses.length === 0) {
-      const seedCourses = getSeedCourses().slice(0, 4);
+      const seedCourses = getSeedCourses()
+        .slice(0, 4)
+        .map((course) => this.sanitizeCourse(course));
       return {
         hero: {
           eyebrow: 'Build skills that matter',
@@ -87,7 +94,7 @@ export class LmsService {
         },
         partners: getPartnerAssetKeys(),
         features: getFeatureCards(),
-        featuredCourses: seedCourses,
+      featuredCourses: seedCourses,
         testimonials: getTestimonials(),
         stats: {
           totalCourses: getSeedCourses().length,
@@ -112,7 +119,7 @@ export class LmsService {
       },
       partners: getPartnerAssetKeys(),
       features: getFeatureCards(),
-      featuredCourses: courses,
+      featuredCourses: courses.map((course) => this.sanitizeCourse(course)),
       testimonials: getTestimonials(),
       stats: {
         totalCourses: await this.courseModel.countDocuments(),
@@ -283,7 +290,9 @@ export class LmsService {
       };
     }
 
-    await this.userModel.insertMany(getSeedUsers(), { ordered: true });
+    await this.userModel.insertMany(await this.hashSeedUsers(), {
+      ordered: true,
+    });
     await this.courseModel.insertMany(getSeedCourses(), { ordered: true });
     await this.enrollmentModel.insertMany(
       getEnrollments().map((enrollment) =>
@@ -302,7 +311,9 @@ export class LmsService {
       this.enrollmentModel.deleteMany({}),
     ]);
 
-    await this.userModel.insertMany(getSeedUsers(), { ordered: true });
+    await this.userModel.insertMany(await this.hashSeedUsers(), {
+      ordered: true,
+    });
     await this.courseModel.insertMany(getSeedCourses(), { ordered: true });
     await this.enrollmentModel.insertMany(
       getEnrollments().map((enrollment) =>
@@ -331,6 +342,26 @@ export class LmsService {
         ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length
       ).toFixed(1),
     );
+  }
+
+  private async hashSeedUsers() {
+    const seedUsers = getSeedUsers();
+    return Promise.all(
+      seedUsers.map(async (user) => ({
+        ...user,
+        password: await bcrypt.hash(user.password, PASSWORD_SALT_ROUNDS),
+      })),
+    );
+  }
+
+  private sanitizeCourse(course: CourseDocument | ReturnType<typeof getSeedCourses>[number]) {
+    return {
+      ...course,
+      courseDescription: sanitizeHtml(course.courseDescription ?? '', {
+        allowedTags: ['p', 'ul', 'ol', 'li', 'strong', 'em', 'b', 'i', 'br', 'h1', 'h2', 'h3'],
+        allowedAttributes: {},
+      }),
+    };
   }
 
   private getAverageCatalogRatingFromCourses(
@@ -493,7 +524,9 @@ export class LmsService {
   private getSeedCatalog(query?: { q?: string; category?: string }) {
     const q = query?.q?.trim().toLowerCase();
     const category = query?.category?.trim().toLowerCase();
-    const seedCourses = getSeedCourses();
+    const seedCourses = getSeedCourses().map((course) =>
+      this.sanitizeCourse(course),
+    );
     const courses = seedCourses.filter((course) => {
       const categoryMatch =
         !category ||

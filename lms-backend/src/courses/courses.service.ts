@@ -7,6 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { createHmac } from 'crypto';
+import sanitizeHtml from 'sanitize-html';
 import { LmsService } from '../lms/lms.service';
 import { Course, CourseDocument } from './course.schema';
 import { Enrollment, EnrollmentDocument } from '../lms/enrollment.schema';
@@ -41,6 +42,12 @@ export class CoursesService {
 
   async create(courseData: Partial<Course>) {
     const trimmedThumbnail = courseData.courseThumbnail?.trim();
+    const sanitizedDescription = this.sanitizeCourseDescription(
+      courseData.courseDescription,
+    );
+    const sanitizedShortDescription = this.normalizeOptionalText(
+      courseData.shortDescription,
+    );
     const lessonsCount =
       courseData.lessonsCount ??
       courseData.courseContent?.reduce(
@@ -55,10 +62,9 @@ export class CoursesService {
       level: courseData.level ?? 'Beginner',
       courseTitle: courseData.courseTitle ?? 'New course',
       shortDescription:
-        courseData.shortDescription ?? 'Fresh course ready to publish.',
+        sanitizedShortDescription ?? 'Fresh course ready to publish.',
       courseDescription:
-        courseData.courseDescription ??
-        '<p>Course description coming soon.</p>',
+        sanitizedDescription ?? '<p>Course description coming soon.</p>',
       coursePrice: courseData.coursePrice ?? 0,
       discount: courseData.discount ?? 0,
       isPublished: courseData.isPublished ?? false,
@@ -579,5 +585,21 @@ export class CoursesService {
       amount: body.amount ?? payload.amount,
       currency: body.currency ?? payload.currency,
     };
+  }
+
+  private normalizeOptionalText(value?: string | null) {
+    const trimmed = value?.trim();
+    return trimmed || undefined;
+  }
+
+  private sanitizeCourseDescription(value?: string | null) {
+    if (!value) {
+      return undefined;
+    }
+
+    return sanitizeHtml(value, {
+      allowedTags: ['p', 'ul', 'ol', 'li', 'strong', 'em', 'b', 'i', 'br', 'h1', 'h2', 'h3'],
+      allowedAttributes: {},
+    });
   }
 }

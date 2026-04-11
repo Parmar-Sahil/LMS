@@ -10,6 +10,9 @@ import { User, UserDocument } from './user.schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import * as speakeasy from 'speakeasy';
 import * as qrcode from 'qrcode';
+import * as bcrypt from 'bcryptjs';
+
+const PASSWORD_SALT_ROUNDS = 10;
 
 @Injectable()
 export class UsersService {
@@ -76,7 +79,10 @@ export class UsersService {
       interests,
       ongoingCourses,
       timeNeeded,
-      password: userData.password.trim(),
+      password: await bcrypt.hash(
+        userData.password.trim(),
+        PASSWORD_SALT_ROUNDS,
+      ),
       imageUrl:
         userData.imageUrl ??
         'https://images.unsplash.com/photo-1527980965255-d3b416303d12?auto=format&fit=crop&w=400&q=80',
@@ -122,7 +128,9 @@ export class UsersService {
     }
 
     const user = await this.userModel.findOne({ email }).lean();
-    if (!user || user.password !== password) {
+    const passwordMatches =
+      user?.password && (await bcrypt.compare(password, user.password));
+    if (!user || !passwordMatches) {
       throw new UnauthorizedException('Invalid email or password.');
     }
 
